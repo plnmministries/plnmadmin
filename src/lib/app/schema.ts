@@ -129,6 +129,63 @@ export function appReady(): Promise<void> {
       sent_count integer not null default 0,
       sent_at timestamptz not null default now()
     )`;
+    // celebrations, invites and new-member follow-up live on the user row
+    await sql`alter table app_users add column if not exists birthday date`;
+    await sql`alter table app_users add column if not exists anniversary date`;
+    await sql`alter table app_users add column if not exists baptism_date date`;
+    await sql`alter table app_users add column if not exists joined_date date`;
+    await sql`alter table app_users add column if not exists invited_by text not null default ''`; // the inviter's mobile number, as typed at sign-up
+    await sql`alter table app_users add column if not exists followup_by bigint references app_users(id) on delete set null`;
+    await sql`alter table app_users add column if not exists followed_up_at timestamptz`;
+    await sql`create table if not exists app_greetings (
+      user_id bigint not null references app_users(id) on delete cascade,
+      kind text not null,                            -- birthday | anniversary | baptism | joined
+      year integer not null,
+      primary key (user_id, kind, year)
+    )`;
+    // member attendance: a QR shown at church each service day; scanning it in the app marks the member present
+    await sql`create table if not exists app_checkin_codes (service_date date primary key, code text not null)`;
+    await sql`create table if not exists app_church_attendance (
+      user_id bigint not null references app_users(id) on delete cascade,
+      service_date date not null,
+      created_at timestamptz not null default now(),
+      primary key (user_id, service_date)
+    )`;
+    // volunteer teams and the Sunday roster
+    await sql`create table if not exists app_teams (id bigserial primary key, name text not null unique, created_at timestamptz not null default now())`;
+    await sql`insert into app_teams (name) select n from unnest(array['Worship','Ushering','Media','Prayer','Kitchen']) as n where not exists (select 1 from app_teams)`;
+    await sql`create table if not exists app_team_members (
+      team_id bigint not null references app_teams(id) on delete cascade,
+      user_id bigint not null references app_users(id) on delete cascade,
+      primary key (team_id, user_id)
+    )`;
+    await sql`create table if not exists app_roster (
+      id bigserial primary key,
+      team_id bigint not null references app_teams(id) on delete cascade,
+      user_id bigint not null references app_users(id) on delete cascade,
+      service_date date not null,
+      service_label text not null default '',
+      status text not null default 'assigned',       -- assigned | confirmed | declined
+      created_at timestamptz not null default now(),
+      unique (team_id, user_id, service_date, service_label)
+    )`;
+    // testimonies members share in the app (shown after an admin approves them)
+    await sql`create table if not exists app_testimonies (
+      id bigserial primary key,
+      user_id bigint not null references app_users(id) on delete cascade,
+      text text not null,
+      video_url text,
+      status text not null default 'pending',        -- pending | approved | rejected
+      created_at timestamptz not null default now(),
+      decided_at timestamptz
+    )`;
+    // "I'll attend" on events (event ids come from the website content)
+    await sql`create table if not exists app_rsvps (
+      event_id text not null,
+      user_id bigint not null references app_users(id) on delete cascade,
+      created_at timestamptz not null default now(),
+      primary key (event_id, user_id)
+    )`;
   })().catch((e) => {
     g.__plnmAppSchema = undefined; // retry next time
     throw e;

@@ -7,7 +7,7 @@ import { SyncButton } from "./sync-button";
 export default async function Overview() {
   await appReady();
   const sql = db();
-  const [users, open, prayers, lastPrayer, notifs, checkedIn, volunteerReqs, verse] = await Promise.all([
+  const [users, open, prayers, lastPrayer, notifs, checkedIn, volunteerReqs, verse, care] = await Promise.all([
     sql`select count(*)::int as n, count(*) filter (where role = 'volunteer')::int as volunteers, count(*) filter (where role = 'admin')::int as admins, count(*) filter (where created_at > now() - interval '7 days')::int as week from app_users`,
     sql`select count(*)::int as n from app_prayer_requests where status = 'new'`,
     sql`select count(*)::int as n from app_daily_prayers where not hidden`,
@@ -16,7 +16,14 @@ export default async function Overview() {
     sql`select count(*)::int as n from app_attendance where check_out_at is null`,
     sql`select count(*)::int as n from app_volunteer_requests where status = 'pending'`,
     sql`select text, reference, created_at from app_verses order by id desc limit 1`,
+    sql`select (select count(*)::int from app_church_attendance where service_date = (now() at time zone 'Asia/Kolkata')::date) as present,
+               (select count(*)::int from app_users where not blocked and to_char(now() at time zone 'Asia/Kolkata', 'MM-DD') in
+                 (to_char(birthday, 'MM-DD'), to_char(anniversary, 'MM-DD'), to_char(baptism_date, 'MM-DD'), to_char(joined_date, 'MM-DD'))) as celebrations,
+               (select count(*)::int from app_users where role = 'member' and created_at > now() - interval '30 days' and followed_up_at is null) as to_welcome,
+               (select count(*)::int from app_testimonies where status = 'pending') as testimonies,
+               (select count(*)::int from app_rsvps) as rsvps`,
   ]);
+  const k = care[0];
   const u = users[0];
   const lp = lastPrayer[0];
   return (
@@ -26,6 +33,14 @@ export default async function Overview() {
         <Stat label="Open prayer requests" value={Number(open[0].n)} hint="waiting for a reply" />
         <Stat label="Daily prayers" value={Number(prayers[0].n)} hint={lp ? `latest: ${lp.for_date}` : "none yet"} />
         <Stat label="Volunteers checked in" value={Number(checkedIn[0].n)} hint="right now" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Link href="/admin/app/church"><Stat label="At church today" value={Number(k.present)} hint="QR check-ins" /></Link>
+        <Link href="/admin/app/celebrations"><Stat label="Celebrations today" value={Number(k.celebrations)} hint="birthdays & anniversaries" /></Link>
+        <Link href="/admin/app/new-members"><Stat label="New members to welcome" value={Number(k.to_welcome)} hint="last 30 days" /></Link>
+        <Link href="/admin/app/testimonies"><Stat label="Testimonies to review" value={Number(k.testimonies)} hint="waiting for approval" /></Link>
+        <Stat label="Event RSVPs" value={Number(k.rsvps)} hint="“I'll attend” in the app" />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">

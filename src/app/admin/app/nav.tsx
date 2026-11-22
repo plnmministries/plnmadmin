@@ -6,9 +6,14 @@ import { usePathname } from "next/navigation";
 const ITEMS = [
   ["/admin/app", "Dashboard"],
   ["/admin/app/users", "People"],
+  ["/admin/app/new-members", "New members"],
+  ["/admin/app/celebrations", "Celebrations"],
+  ["/admin/app/church", "Church check-in"],
   ["/admin/app/volunteers", "Volunteer requests"],
-  ["/admin/app/attendance", "Attendance"],
+  ["/admin/app/teams", "Teams & roster"],
+  ["/admin/app/attendance", "Volunteer attendance"],
   ["/admin/app/prayer-requests", "Prayer requests"],
+  ["/admin/app/testimonies", "Testimonies"],
   ["/admin/app/daily", "Daily prayers"],
   ["/admin/app/verse", "Word for today"],
   ["/admin/app/updates", "Updates"],
@@ -19,7 +24,7 @@ const ITEMS = [
 export function AppNav() {
   const path = usePathname();
   return (
-    <nav className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2">
+    <nav className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 pb-2 md:flex-wrap">
       {ITEMS.map(([href, label]) => {
         const active = href === "/admin/app" ? path === href : path.startsWith(href);
         return (

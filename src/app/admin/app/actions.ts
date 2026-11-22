@@ -13,6 +13,7 @@ import { videoTitle } from "@/lib/app/youtube-videos";
 import { getPublished } from "@/lib/store";
 import { cleanTitle, parseYouTubeId, todayISO } from "@/lib/util";
 import { refreshAppFeeds } from "@/lib/app/site-feeds";
+import { prettyDay } from "@/lib/app/days";
 
 // Server actions for the Mobile app admin pages. Every action re-checks the admin session.
 
@@ -202,4 +203,85 @@ export async function publishVerse(fd: FormData) {
   await refreshAppFeeds("app-daily");
   revalidatePath("/admin/app/verse");
   redirect("/admin/app/verse?published=1");
+}
+
+// ---- volunteer teams, roster and team announcements ----
+export async function createTeam(fd: FormData) {
+  const sql = await guard();
+  const name = s(fd, "name", 40);
+  if (name) await sql`insert into app_teams (name) values (${name}) on conflict (name) do nothing`;
+  revalidatePath("/admin/app/teams");
+}
+
+export async function deleteTeam(fd: FormData) {
+  const sql = await guard();
+  await sql`delete from app_teams where id = ${n(fd, "id")}`;
+  revalidatePath("/admin/app/teams");
+}
+
+export async function addTeamMember(fd: FormData) {
+  const sql = await guard();
+  await sql`insert into app_team_members (team_id, user_id) values (${n(fd, "team")}, ${n(fd, "user")}) on conflict do nothing`;
+  revalidatePath("/admin/app/teams");
+}
+
+export async function removeTeamMember(fd: FormData) {
+  const sql = await guard();
+  await sql`delete from app_team_members where team_id = ${n(fd, "team")} and user_id = ${n(fd, "user")}`;
+  revalidatePath("/admin/app/teams");
+}
+
+export async function assignRoster(fd: FormData) {
+  const sql = await guard();
+  const date = s(fd, "date", 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const team = n(fd, "team");
+  const user = n(fd, "user");
+  const label = s(fd, "label", 40);
+  const rows = await sql`insert into app_roster (team_id, user_id, service_date, service_label) values (${team}, ${user}, ${date}, ${label})
+                         on conflict do nothing returning (select name from app_teams where id = ${team}) as team`;
+  if (rows.length) {
+    await notify(`user:${user}`, "You're serving 🙌", `${prettyDay(date)}${label ? ` · ${label}` : ""} · ${rows[0].team}. Open the app → Volunteer to confirm.`, { kind: "custom" }).catch(() => 0);
+  }
+  revalidatePath("/admin/app/teams");
+}
+
+export async function removeRoster(fd: FormData) {
+  const sql = await guard();
+  await sql`delete from app_roster where id = ${n(fd, "id")}`;
+  revalidatePath("/admin/app/teams");
+}
+
+export async function sendTeamAnnouncement(fd: FormData) {
+  await guard();
+  const title = s(fd, "title", 100);
+  if (!title) return;
+  await notify(`team:${n(fd, "team")}`, title, s(fd, "body", 300), { kind: "custom" });
+  revalidatePath("/admin/app/teams");
+}
+
+// ---- testimonies ----
+export async function decideTestimony(fd: FormData) {
+  const sql = await guard();
+  const status = s(fd, "decision") === "approve" ? "approved" : "rejected";
+  await sql`update app_testimonies set status = ${status}, decided_at = now() where id = ${n(fd, "id")}`;
+  revalidatePath("/admin/app/testimonies");
+}
+
+// ---- new-member follow-up ----
+export async function assignFollowup(fd: FormData) {
+  const sql = await guard();
+  const member = n(fd, "id");
+  const volunteer = n(fd, "volunteer");
+  const rows = await sql`update app_users set followup_by = ${volunteer || null}, followed_up_at = null where id = ${member} returning name, phone`;
+  if (rows.length && volunteer) {
+    await notify(`user:${volunteer}`, "Please welcome a new member 🤝", `Call ${rows[0].name}${rows[0].phone ? ` (${rows[0].phone})` : ""} this week. Open the app → Volunteer → People to call.`, { kind: "custom" }).catch(() => 0);
+  }
+  revalidatePath("/admin/app/new-members");
+}
+
+export async function markFollowedUp(fd: FormData) {
+  const sql = await guard();
+  await sql`update app_users set followed_up_at = now() where id = ${n(fd, "id")}`;
+  revalidatePath("/admin/app/new-members");
 }
