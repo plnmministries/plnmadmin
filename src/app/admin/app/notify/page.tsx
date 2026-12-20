@@ -20,7 +20,7 @@ export default async function Notify() {
         <form action={sendCustomNotification} className="max-w-xl space-y-2">
           <input name="title" required maxLength={100} placeholder="Title" className={input} />
           <textarea name="body" rows={3} maxLength={300} placeholder="Message" className={input} />
-          <select name="audience" className={`${input} w-auto`}>
+          <select name="audience" className={`${input} w-auto!`}>
             <option value="all">Everyone</option>
             <option value="volunteers">Volunteers only</option>
           </select>

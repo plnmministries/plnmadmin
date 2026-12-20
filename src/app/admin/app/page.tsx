@@ -19,7 +19,7 @@ export default async function Overview() {
     sql`select (select count(*)::int from app_church_attendance where service_date = (now() at time zone 'Asia/Kolkata')::date) as present,
                (select count(*)::int from app_users where not blocked and to_char(now() at time zone 'Asia/Kolkata', 'MM-DD') in
                  (to_char(birthday, 'MM-DD'), to_char(anniversary, 'MM-DD'), to_char(baptism_date, 'MM-DD'), to_char(joined_date, 'MM-DD'))) as celebrations,
-               (select count(*)::int from app_users where role = 'member' and created_at > now() - interval '30 days' and followed_up_at is null) as to_welcome,
+               (select count(*)::int from app_users where role = 'member' and created_at > now() - interval '30 days' and followed_up_at is null and imported_at is null) as to_welcome,
                (select count(*)::int from app_testimonies where status = 'pending') as testimonies,
                (select count(*)::int from app_rsvps) as rsvps`,
   ]);

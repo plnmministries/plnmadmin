@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { appReady } from "@/lib/app/schema";
 import { createPerson, setUserBlocked, setUserRole } from "../actions";
@@ -15,7 +16,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
     order by u.created_at desc limit 300`;
   return (
     <div className="space-y-4">
-      <Card title="Add a person">
+      <Card title="Add a person" right={<Link href="/admin/app/users/import" className={btnLight}>Import from Excel</Link>}>
         <p className="mb-3 text-[11.5px] text-neutral-500">
           Creates an app account. They sign in to the app with this <b>mobile number</b> (or the email) and the password. Give the password to them in person and ask them to change it in the app.
         </p>
@@ -27,7 +28,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
           <input name="email" type="email" placeholder="Email (optional)" className={input} />
           <input name="password" type="text" required minLength={8} placeholder="Password (8+ characters)" autoComplete="off" className={input} />
           <div className="flex gap-2">
-            <select name="role" defaultValue="volunteer" className={`${input} w-auto`}>
+            <select name="role" defaultValue="volunteer" className={`${input} w-auto!`}>
               <option value="member">Member</option>
               <option value="volunteer">Volunteer</option>
               <option value="admin">Admin</option>
@@ -38,7 +39,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
       </Card>
       <form className="flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Search name, username, email or phone" className={`${input} md:w-80`} />
-        <select name="role" defaultValue={role} className={`${input} w-auto`}>
+        <select name="role" defaultValue={role} className={`${input} w-auto!`}>
           <option value="">All roles</option>
           <option value="member">Members</option>
           <option value="volunteer">Volunteers</option>

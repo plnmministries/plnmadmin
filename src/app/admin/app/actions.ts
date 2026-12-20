@@ -14,6 +14,7 @@ import { getPublished } from "@/lib/store";
 import { cleanTitle, parseYouTubeId, todayISO } from "@/lib/util";
 import { refreshAppFeeds } from "@/lib/app/site-feeds";
 import { prettyDay } from "@/lib/app/days";
+import { cleanPerson, last10, type ImportedPerson } from "@/lib/app/import-members";
 
 // Server actions for the Mobile app admin pages. Every action re-checks the admin session.
 
@@ -55,15 +56,52 @@ export async function createPerson(fd: FormData) {
   if (digits.length < 10) back({ error: "Enter a 10-digit mobile number" });
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) back({ error: "That email address doesn't look right" });
   if (password.length < 8 || password.length > 100) back({ error: "The password needs at least 8 characters" });
-  if ((await sql`select 1 from app_users where right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${digits.slice(-10)}`).length)
-    back({ error: "An account with this mobile number already exists" });
-  if (email && (await sql`select 1 from app_users where email = ${email}`).length) back({ error: "An account with this email already exists" });
+  const [known] = await sql`select id, password_hash from app_users where right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 10) = ${digits.slice(-10)}`;
+  if (known?.password_hash) back({ error: "An account with this mobile number already exists" });
+  if (email && (await sql`select 1 from app_users where email = ${email} and id <> ${known?.id ?? 0}`).length) back({ error: "An account with this email already exists" });
   const salt = randomBytes(16).toString("hex");
   const hash = (await scrypt(password, salt, 64)).toString("hex");
-  await sql`insert into app_users (name, phone, email, password_hash, password_salt, role)
+  // someone imported from Excel has no password yet: this gives them one and keeps their dates
+  if (known) await sql`update app_users set name = ${name}, email = coalesce(${email || null}, email), password_hash = ${hash}, password_salt = ${salt}, role = ${role} where id = ${known.id}`;
+  else await sql`insert into app_users (name, phone, email, password_hash, password_salt, role)
             values (${name}, ${phone}, ${email || null}, ${hash}, ${salt}, ${role})`;
   revalidatePath("/admin/app/users");
   back({ added: `${name} (${role})` });
+}
+
+export type ImportResult = { added: number; updated: number; failed: { name: string; phone: string; reason: string }[] };
+
+/**
+ * Members from the church's Excel list (at most 500 per call; the page sends a longer list in parts). New mobile
+ * numbers become members without a password; for numbers already in the app only empty details are filled in.
+ */
+export async function importMembers(raw: Record<string, unknown>[]): Promise<ImportResult> {
+  const sql = await guard();
+  const failed: ImportResult["failed"] = [];
+  const people = new Map<string, ImportedPerson>();
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, 500)) {
+    const { person, problem } = cleanPerson(r);
+    if (!person) failed.push({ name: String(r?.name ?? "").slice(0, 80), phone: String(r?.phone ?? "").slice(0, 20), reason: problem || "Not understood" });
+    else if (people.has(last10(person.phone))) failed.push({ name: person.name, phone: person.phone, reason: "Same mobile number as another row" });
+    else people.set(last10(person.phone), person);
+  }
+  const rows = [...people.values()].map((p) => ({ ...p, ten: last10(p.phone) }));
+  const result = await sql.begin(async (tx) => {
+    const list = tx`jsonb_to_recordset(${tx.json(rows)}::jsonb) as r(name text, phone text, ten text, email text, birthday date, anniversary date, "baptismDate" date, "joinedDate" date)`;
+    // an email signs people in, so one that another account (or an earlier row) has is left out, not the person
+    const email = tx`case when r.email is not null and not exists (select 1 from app_users e where e.email = r.email)
+                      and r.ten = (select min(x->>'ten') from jsonb_array_elements(${tx.json(rows)}::jsonb) x where x->>'email' = r.email) then r.email end`;
+    const updated = await tx`update app_users u set email = coalesce(u.email, ${email}), birthday = coalesce(u.birthday, r.birthday), anniversary = coalesce(u.anniversary, r.anniversary),
+        baptism_date = coalesce(u.baptism_date, r."baptismDate"), joined_date = coalesce(u.joined_date, r."joinedDate")
+      from ${list} where right(regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g'), 10) = r.ten returning u.id`;
+    const added = await tx`insert into app_users (name, phone, email, birthday, anniversary, baptism_date, joined_date, imported_at)
+      select r.name, r.phone, ${email}, r.birthday, r.anniversary, r."baptismDate", r."joinedDate", now() from ${list}
+      where not exists (select 1 from app_users u where right(regexp_replace(coalesce(u.phone, ''), '[^0-9]', '', 'g'), 10) = r.ten)
+      on conflict do nothing returning id`;
+    return { added: added.length, updated: updated.length };
+  });
+  revalidatePath("/admin/app/users");
+  return { ...result, failed };
 }
 
 export async function setUserBlocked(fd: FormData) {

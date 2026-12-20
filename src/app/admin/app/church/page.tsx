@@ -14,7 +14,7 @@ export default async function ChurchCheckin() {
   await sql`insert into app_checkin_codes (service_date, code) values (${today}, ${randomBytes(6).toString("hex")}) on conflict (service_date) do nothing`;
   const [{ code }] = await sql`select code from app_checkin_codes where service_date = ${today}`;
   const site = (process.env.SITE_URL || "https://www.paralokanestham.in").replace(/\/$/, "");
-  const svg = await QRCode.toString(`${site}/?checkin=${code}`, { type: "svg", margin: 1, width: 360 });
+  const svg = await QRCode.toString(`${site}/?checkin=${code}`, { type: "svg", margin: 4 });
   const [present, history, missing] = await Promise.all([
     sql`select u.name, u.phone, a.created_at from app_church_attendance a join app_users u on u.id = a.user_id where a.service_date = ${today} order by a.created_at`,
     sql`select service_date::text as day, count(*)::int as n from app_church_attendance group by service_date order by service_date desc limit 8`,

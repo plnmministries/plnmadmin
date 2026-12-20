@@ -12,7 +12,7 @@ export default async function NewMembers() {
     sql`select u.id, u.name, u.phone, u.email, u.invited_by, u.created_at, u.followup_by, u.followed_up_at, f.name as volunteer,
                (select name from app_users i where u.invited_by <> '' and right(regexp_replace(coalesce(i.phone, ''), '[^0-9]', '', 'g'), 10) = right(regexp_replace(u.invited_by, '[^0-9]', '', 'g'), 10) limit 1) as inviter
         from app_users u left join app_users f on f.id = u.followup_by
-        where u.created_at > now() - interval '30 days' and u.role = 'member' order by u.created_at desc`,
+        where u.created_at > now() - interval '30 days' and u.role = 'member' and u.imported_at is null order by u.created_at desc`,
     sql`select id, name from app_users where role in ('volunteer', 'admin') and not blocked order by name`,
   ]);
   return (

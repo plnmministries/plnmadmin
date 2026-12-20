@@ -40,6 +40,12 @@ They're then stored hashed in `data/admin.json` and the `.env.local` values stop
 - **WhatsApp forms:** any button linked to `#form:prayer`, `#form:baptism` or `#form:volunteer` opens that form;
   submitting opens WhatsApp to the church number with the answers already typed in.
 
+## Importing members from Excel
+
+**Mobile app → People → Import from Excel** reads an `.xlsx` list in the browser, shows what will be added or skipped, then
+saves it. Imported people have no password: they sign up in the app with the same mobile number and keep their dates.
+Check the reading rules with `node --test scripts/import-members.test.mjs`.
+
 ## Deploying (Render free + Neon)
 
 Storage: when `DATABASE_URL` is set, content, publish history, uploaded photos and the login are
@@ -57,7 +63,7 @@ Visitors are not affected: the public website reads straight from the database.
 ### Cloudflare R2 (uploaded images)
 
 When the `R2_*` variables are set (see `.env.example`), images uploaded in the editor go to Cloudflare R2
-under `media/{name}` and the content references them at `R2_PUBLIC_URL/media/…` directly; the database and
+under `media/{name}` and the content references them at `R2_PUBLIC_URL/media/…` (or the site's `/files/media/…` when no custom domain is set); the database and
 `./data/uploads` stay as fallbacks and `/media/…` keeps serving the older images (anything else redirects to R2).
 The check-in selfies in the mobile-app admin area are read from R2 through signed URLs and disappear after 15 days.
 
